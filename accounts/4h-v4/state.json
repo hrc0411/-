@@ -1,0 +1,19 @@
+{
+ "tf": "4h-v4",
+ "rules": "v0.4",
+ "levels": {},
+ "start_ms": 1796227620623,
+ "last_bar": {
+  "LTC": 1796212800000,
+  "ETH": 1796212800000,
+  "SOL": 1796212800000,
+  "XRP": 1796212800000,
+  "DOGE": 1796212800000
+ },
+ "positions": {},
+ "no_entry_before": {},
+ "realized": 0.0,
+ "closed": 0,
+ "wins": 0,
+ "equity": []
+}
