@@ -41,10 +41,10 @@ def main():
            "| 盘 | 本周平仓 | 本周胜率 | 本周净盈亏 | 累计平仓 | 累计胜率 | 累计净盈亏 |",
            "|---|---|---|---|---|---|---|"]
     trades = {}
-    TFS = [tf for tf in ("4h", "1h", "4h-v2", "1h-v2", "4h-v3", "1h-v3") if tf in data["accounts"]]
+    TFS = [tf for tf in ("4h", "1h", "4h-v2", "1h-v2", "4h-v3", "1h-v3", "4h-v4", "1h-v4") if tf in data["accounts"]]
     for tf in TFS:
         trades[tf] = load_trades(os.path.join(ROOT, "accounts", tf, "trades.csv"))
-        out.append(line(f"Claude {tf}", trades[tf], since))
+        out.append(line(f"Claude {tf}" + ("（v0.1，12-02 已停止）" if tf in ("4h", "1h") else ""), trades[tf], since))
     muse = load_trades(os.path.join(ROOT, "muse", "trades_4h.csv"))
     out.append(line("Muse 4h", muse, since) if muse else "| Muse 4h | 未提供数据（放入 muse/trades_4h.csv） | | | | | |")
     out += ["", "## 当前持仓（按最近数据快照）", ""]

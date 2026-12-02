@@ -42,14 +42,18 @@ LEVELS = {
 }
 
 ACCOUNTS = {
-    "4h": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12},   # 12 x 4h = 48h
-    "1h": {"interval": "1h", "ms": 3600_000,     "max_bars": 48},   # 48 x 1h = 48h
+    # v0.1 stopped 2026-12-02 at the user's request (no open positions); history kept, no longer evaluated
+    "4h": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "stopped": "2026-12-02"},   # 12 x 4h = 48h
+    "1h": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "stopped": "2026-12-02"},   # 48 x 1h = 48h
     # v0.2: same logic, levels derived from daily candles instead of the frozen table
     "4h-v2": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True},
     "1h-v2": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True},
     # v0.3: v0.2 + trailing stop that locks part of the floating profit
     "4h-v3": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "trail": True},
     "1h-v3": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "trail": True},
+    # v0.4: v0.2 with the first short target at 1.0 x ATR instead of 1.5 x ATR
+    "4h-v4": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "tp1_atr": 1.0},
+    "1h-v4": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "tp1_atr": 1.0},
 }
 TRAIL_START, TRAIL_LOCK = 0.03, 0.5   # v0.3: once peak profit >= 3%, stop locks 50% of the peak profit
 DAY_MS = 86_400_000
@@ -70,10 +74,10 @@ def dyn_levels(daily, until_ms):
             "atr": atr, "tp1": None, "tp2": None, "long_tp": None}
 
 
-def with_targets(lv, close):
-    """v0.2 targets are measured from the entry (close) in ATR units."""
+def with_targets(lv, close, tp1_atr=None):
+    """v0.2+ targets are measured from the entry (close) in ATR units."""
     lv = dict(lv)
-    lv.update(tp1=close - TP1_ATR * lv["atr"], tp2=close - TP2_ATR * lv["atr"], long_tp=close + LONG_TP_ATR * lv["atr"])
+    lv.update(tp1=close - (tp1_atr or TP1_ATR) * lv["atr"], tp2=close - TP2_ATR * lv["atr"], long_tp=close + LONG_TP_ATR * lv["atr"])
     return lv
 
 
@@ -160,7 +164,7 @@ def save_state(tf, st):
 
 def append_log(tf, text):
     cfg = ACCOUNTS[tf]
-    version = "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
+    version = "v0.4（动态价位，TP1 = 1.0×ATR）" if cfg.get("tp1_atr") else "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
     os.makedirs(acct_dir(tf), exist_ok=True)
     p = os.path.join(acct_dir(tf), "log.md")
     new = not os.path.exists(p)
@@ -306,7 +310,7 @@ def run_account(tf, spot, now_ms):
     daily = {c: klines_cached(m["bn"], "1d", now_ms) for c, m in COINS.items()} if dyn else {}
     first = st is None
     if first:
-        st = {"tf": tf, "rules": "v0.3" if cfg.get("trail") else "v0.2" if dyn else RULES_VERSION, "levels": {}, "start_ms": now_ms, "last_bar": {}, "positions": {},
+        st = {"tf": tf, "rules": "v0.4" if cfg.get("tp1_atr") else "v0.3" if cfg.get("trail") else "v0.2" if dyn else RULES_VERSION, "levels": {}, "start_ms": now_ms, "last_bar": {}, "positions": {},
               "no_entry_before": {}, "realized": 0.0, "closed": 0, "wins": 0, "equity": []}
         lines = [f"## {fmt_t(now_ms)} 初始化（基线，不交易）", ""]
         for c in COINS:
@@ -346,7 +350,7 @@ def run_account(tf, spot, now_ms):
                 lv = dyn_levels(daily[c], b["t"] + cfg["ms"])
                 if lv is None:
                     continue
-                lv = with_targets(lv, b["c"])
+                lv = with_targets(lv, b["c"], cfg.get("tp1_atr"))
                 st.setdefault("levels", {})[c] = {k: v for k, v in lv.items() if k not in ("tp1", "tp2", "long_tp")}
             else:
                 lv = LEVELS[c]
@@ -427,7 +431,7 @@ def main():
     spot = fetch_spot()
     states = {}
     for tf in ACCOUNTS:
-        if a.tf and tf not in a.tf:
+        if (a.tf and tf not in a.tf) or ACCOUNTS[tf].get("stopped"):
             states[tf] = load_state(tf)
             continue
         states[tf], changed = run_account(tf, spot, now_ms)
