@@ -54,10 +54,10 @@ ACCOUNTS = {
     # v0.4: v0.2 with the first short target at 1.0 x ATR instead of 1.5 x ATR
     "4h-v4": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "tp1_atr": 1.0},
     "1h-v4": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "tp1_atr": 1.0},
-    # v0.5 ("pending": built and backtested, not live until the user confirms the volume-filter choice)
-    # v0.5: Fibonacci swing levels/targets + Coinbase volume filter on breakdowns and breakouts
-    "4h-v5": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "fib": True, "pending": True},
-    "1h-v5": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "fib": True, "pending": True},
+    # v0.5: Fibonacci swing levels/targets; Coinbase volume multiple is recorded on every signal but NOT used
+    # as a filter (backtest: the 1.5x filter lowered 4h results). Set "vol_filter": True to enforce it.
+    "4h-v5": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "fib": True},
+    "1h-v5": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "fib": True},
 }
 TRAIL_START, TRAIL_LOCK = 0.03, 0.5   # v0.3: once peak profit >= 3%, stop locks 50% of the peak profit
 DAY_MS = 86_400_000
@@ -228,7 +228,7 @@ def save_state(tf, st):
 
 def append_log(tf, text):
     cfg = ACCOUNTS[tf]
-    version = "v0.5（斐波那契价位 + 量能过滤）" if cfg.get("fib") else "v0.4（动态价位，TP1 = 1.0×ATR）" if cfg.get("tp1_atr") else "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
+    version = "v0.5（斐波那契价位，量能仅记录）" if cfg.get("fib") else "v0.4（动态价位，TP1 = 1.0×ATR）" if cfg.get("tp1_atr") else "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
     os.makedirs(acct_dir(tf), exist_ok=True)
     p = os.path.join(acct_dir(tf), "log.md")
     new = not os.path.exists(p)
@@ -244,7 +244,8 @@ def append_trade(tf, row):
     with open(p, "a", newline="") as f:
         w = csv.writer(f)
         if new:
-            w.writerow(["coin", "side", "entry_time", "entry", "exit_time", "exit", "reason", "net_pnl"])
+            w.writerow(["coin", "side", "entry_time", "entry", "exit_time", "exit", "reason", "net_pnl"]
+                       + (["entry_vol"] if ACCOUNTS[tf].get("fib") else []))
         w.writerow(row)
 
 
@@ -448,7 +449,8 @@ def run_account(tf, spot, now_ms):
                 if px is not None:
                     net = pnl(pos["side"], pos["entry"], px)
                     exit_ms = b["t"] + cfg["ms"]
-                    append_trade(tf, [c, pos["side"], fmt_t(pos["entry_ms"]), pos["entry"], fmt_t(exit_ms), px, why, round(net, 2)])
+                    append_trade(tf, [c, pos["side"], fmt_t(pos["entry_ms"]), pos["entry"], fmt_t(exit_ms), px, why, round(net, 2)]
+                                 + ([pos.get("entry_vol")] if fib else []))
                     st["realized"] += net
                     st["closed"] += 1
                     st["wins"] += 1 if net > 0 else 0
@@ -465,7 +467,9 @@ def run_account(tf, spot, now_ms):
             if b["t"] < st["no_entry_before"].get(c, 0):
                 lines.append(f"- **{c}** {ohlc}；{src} → 止损后冷却期，不开")
                 continue
-            side, why, tgt, stage = check_entry(c, b, prev, lv, vr if fib else False)
+            side, why, tgt, stage = check_entry(c, b, prev, lv, vr if cfg.get("vol_filter") else False)
+            if fib and side:
+                why += f"；量能 {'缺失' if vr is None else f'{vr:.2f}×'} 均量（仅记录，不过滤）"
             if side:
                 same = sum(1 for p in st["positions"].values() if p["side"] == side)
                 if same >= MAX_SAME_SIDE:
@@ -476,6 +480,8 @@ def run_account(tf, spot, now_ms):
                                       "target": tgt, "stage": stage, "breakeven": False, "bars_held": 0}
                 if dyn:
                     st["positions"][c]["lv"] = lv
+                if fib:
+                    st["positions"][c]["entry_vol"] = None if vr is None else round(vr, 2)
                 lines.append(f"- **{c}** {ohlc}；{src} → **开{'空' if side=='short' else '多'}** @ {fp(b['c'])}，"
                              f"止损 {fp(stop)}。理由：{why}")
             else:
@@ -520,7 +526,7 @@ def main():
     spot = fetch_spot()
     states = {}
     for tf in ACCOUNTS:
-        if (a.tf and tf not in a.tf) or ACCOUNTS[tf].get("stopped") or ACCOUNTS[tf].get("pending"):
+        if (a.tf and tf not in a.tf) or ACCOUNTS[tf].get("stopped"):
             states[tf] = load_state(tf)
             continue
         states[tf], changed = run_account(tf, spot, now_ms)
