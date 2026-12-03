@@ -54,6 +54,10 @@ ACCOUNTS = {
     # v0.4: v0.2 with the first short target at 1.0 x ATR instead of 1.5 x ATR
     "4h-v4": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "tp1_atr": 1.0},
     "1h-v4": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "tp1_atr": 1.0},
+    # v0.5 ("pending": built and backtested, not live until the user confirms the volume-filter choice)
+    # v0.5: Fibonacci swing levels/targets + Coinbase volume filter on breakdowns and breakouts
+    "4h-v5": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "fib": True, "pending": True},
+    "1h-v5": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "fib": True, "pending": True},
 }
 TRAIL_START, TRAIL_LOCK = 0.03, 0.5   # v0.3: once peak profit >= 3%, stop locks 50% of the peak profit
 DAY_MS = 86_400_000
@@ -72,6 +76,66 @@ def dyn_levels(daily, until_ms):
     hi, lo = max(b["h"] for b in w), min(b["l"] for b in w)
     return {"res_lo": hi - atr, "res_hi": hi, "brk": lo, "inval": hi, "long_trig": hi, "long_inval": hi - atr,
             "atr": atr, "tp1": None, "tp2": None, "long_tp": None}
+
+
+FIB_LOOKBACK = 20                      # v0.5: swing taken from the last 20 closed daily bars
+VOL_N, VOL_MULT = 20, 1.5              # v0.5: bar volume must exceed 1.5 x mean of previous 20 bars
+
+
+def fib_levels(daily, until_ms):
+    """v0.5 levels: Fibonacci retracement/extension of the latest daily swings."""
+    d = [b for b in (daily or []) if b["t"] + DAY_MS <= until_ms]
+    if len(d) < max(ATR_N + 1, FIB_LOOKBACK):
+        return None
+    trs = [max(b["h"] - b["l"], abs(b["h"] - p["c"]), abs(b["l"] - p["c"])) for p, b in zip(d[-ATR_N - 1:-1], d[-ATR_N:])]
+    atr = sum(trs) / ATR_N
+    w = d[-FIB_LOOKBACK:]
+    # down leg: 20-day high H, then the lowest low after it
+    i = max(range(len(w)), key=lambda k: w[k]["h"])
+    H, L = w[i]["h"], min(b["l"] for b in w[i:])
+    R = H - L
+    # up leg: 20-day low, then the highest high after it
+    j = min(range(len(w)), key=lambda k: w[k]["l"])
+    L2, H2 = w[j]["l"], max(b["h"] for b in w[j:])
+    R2 = H2 - L2
+    short_ok = R >= atr
+    return {"res_lo": L + 0.382 * R, "res_hi": L + 0.618 * R, "brk": L,
+            "inval": L + 0.786 * R, "swing_hi": H, "swing_lo": L, "short_ok": short_ok,
+            "short_tps": [L, L - 0.272 * R, L - 0.618 * R],
+            "long_trig": H2, "long_inval": H2 - 0.382 * R2, "long_tps": [H2 + 0.272 * R2, H2 + 0.618 * R2],
+            "up_lo": L2, "up_hi": H2, "atr": atr, "tp1": None, "tp2": None, "long_tp": None}
+
+
+def fib_targets(lv, close):
+    """v0.5: TP1/TP2 = the first two Fibonacci levels beyond the entry close."""
+    lv = dict(lv)
+    below = [x for x in lv["short_tps"] if x < close]
+    above = [x for x in lv["long_tps"] if x > close]
+    lv.update(tp1=below[0] if below else None, tp2=below[1] if len(below) > 1 else None,
+              long_tp=above[0] if above else None)
+    return lv
+
+
+def fetch_cb_volume(product, now_ms):
+    """Coinbase Exchange 1h candles (closed only) -> {open_ms: base volume}."""
+    j = get_json(f"https://api.exchange.coinbase.com/products/{product}/candles?granularity=3600")
+    if not isinstance(j, list):
+        return None
+    return {int(k[0]) * 1000: float(k[5]) for k in j if int(k[0]) * 1000 + 3600_000 <= now_ms}
+
+
+def vol_ratio(hourly, t, ms):
+    """Volume of the bar opening at t (1h or 4h, built from 1h candles) / mean of previous VOL_N bars."""
+    if not hourly:
+        return None
+    def v(t0):
+        parts = [hourly.get(t0 + k * 3600_000) for k in range(ms // 3600_000)]
+        return None if None in parts else sum(parts)
+    cur = v(t)
+    prev = [v(t - k * ms) for k in range(1, VOL_N + 1)]
+    if cur is None or None in prev or sum(prev) <= 0:
+        return None
+    return cur / (sum(prev) / VOL_N)
 
 
 def with_targets(lv, close, tp1_atr=None):
@@ -164,7 +228,7 @@ def save_state(tf, st):
 
 def append_log(tf, text):
     cfg = ACCOUNTS[tf]
-    version = "v0.4（动态价位，TP1 = 1.0×ATR）" if cfg.get("tp1_atr") else "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
+    version = "v0.5（斐波那契价位 + 量能过滤）" if cfg.get("fib") else "v0.4（动态价位，TP1 = 1.0×ATR）" if cfg.get("tp1_atr") else "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
     os.makedirs(acct_dir(tf), exist_ok=True)
     p = os.path.join(acct_dir(tf), "log.md")
     new = not os.path.exists(p)
@@ -194,19 +258,24 @@ def fp(x):
 def next_target(side, lv, price):
     """Next support below (short) / resistance above (long). Returns (target, stage)."""
     if side == "short":
-        if lv["tp1"] < price:
+        if lv["tp1"] is not None and lv["tp1"] < price:
             return lv["tp1"], 1
         if lv["tp2"] is not None and lv["tp2"] < price:
             return lv["tp2"], 2
         return None, None
-    return (lv["long_tp"], 1) if lv["long_tp"] > price else (None, None)
+    return (lv["long_tp"], 1) if lv["long_tp"] is not None and lv["long_tp"] > price else (None, None)
 
 
-def check_entry(coin, bar, prev_bar, lv):
-    """Return (side, reason, target, stage) or (None, reason, None, None)."""
+def check_entry(coin, bar, prev_bar, lv, vol=False):
+    """Return (side, reason, target, stage) or (None, reason, None, None).
+    vol: False = no volume filter (v0.1-v0.4); otherwise the bar's volume ratio (None = missing) for v0.5."""
     C, H, L = bar["c"], bar["h"], bar["l"]
+    vdesc = "" if vol is False else ("量能数据缺失" if vol is None else f"量能 {vol:.2f}× 均量")
+    vok = vol is False or (vol is not None and vol > VOL_MULT)
     if C > lv["long_trig"]:
-        side, why = "long", f"收盘 {fp(C)} > 做多触发 {fp(lv['long_trig'])}"
+        if not vok:
+            return None, f"收盘 {fp(C)} > 做多触发 {fp(lv['long_trig'])}，但{vdesc}（需 > {VOL_MULT}×）→ 不开", None, None
+        side, why = "long", f"收盘 {fp(C)} > 做多触发 {fp(lv['long_trig'])}" + (f"，{vdesc}" if vdesc else "")
     else:
         if coin in CLOSE_ONLY:
             touched = prev_bar is not None and prev_bar["c"] >= lv["res_lo"]
@@ -214,14 +283,19 @@ def check_entry(coin, bar, prev_bar, lv):
         else:
             touched = H >= lv["res_lo"]
             a_desc = f"最高 {fp(H)} 进入阻力区"
-        A = touched and C < lv["res_lo"]
+        sok = lv.get("short_ok", True)
+        A = sok and touched and C < lv["res_lo"]
         rng = H - L
-        B = C < lv["brk"] and rng > 0 and (C - L) <= 0.5 * rng
+        B = sok and C < lv["brk"] and rng > 0 and (C - L) <= 0.5 * rng
         if A:
             side, why = "short", f"A 反弹受阻：{a_desc}，收盘 {fp(C)} 回到下沿 {fp(lv['res_lo'])} 之下"
+        elif B and not vok:
+            return None, f"B 破位形态成立（收盘 {fp(C)} < 破位线 {fp(lv['brk'])}），但{vdesc}（需 > {VOL_MULT}×）→ 不开", None, None
         elif B:
-            side, why = "short", f"B 破位追空：收盘 {fp(C)} < 破位线 {fp(lv['brk'])}，且位于 K 线下半部"
+            side, why = "short", f"B 破位追空：收盘 {fp(C)} < 破位线 {fp(lv['brk'])}，且位于 K 线下半部" + (f"，{vdesc}" if vdesc else "")
         else:
+            if not sok:
+                return None, "下跌波段幅度 < 1 ATR，无有效斐波那契做空结构", None, None
             if C < lv["brk"]:
                 return None, f"收盘 {fp(C)} 在破位线下但位于 K 线上半部（疑似假破位/长下影）", None, None
             if C < lv["res_lo"]:
@@ -302,15 +376,25 @@ def klines_cached(symbol, interval, now_ms):
     return _KCACHE[k]
 
 
+def vol_cached(product, now_ms):
+    k = (product, "cbvol")
+    if k not in _KCACHE:
+        _KCACHE[k] = fetch_cb_volume(product, now_ms)
+    return _KCACHE[k]
+
+
 def run_account(tf, spot, now_ms):
     cfg = ACCOUNTS[tf]
     dyn = cfg.get("dyn", False)
+    fib = cfg.get("fib", False)
+    levels_fn = fib_levels if fib else dyn_levels
     st = load_state(tf)
     klines = {c: klines_cached(m["bn"], cfg["interval"], now_ms) for c, m in COINS.items()}
     daily = {c: klines_cached(m["bn"], "1d", now_ms) for c, m in COINS.items()} if dyn else {}
+    vols = {c: vol_cached(m["cb"], now_ms) for c, m in COINS.items()} if fib else {}
     first = st is None
     if first:
-        st = {"tf": tf, "rules": "v0.4" if cfg.get("tp1_atr") else "v0.3" if cfg.get("trail") else "v0.2" if dyn else RULES_VERSION, "levels": {}, "start_ms": now_ms, "last_bar": {}, "positions": {},
+        st = {"tf": tf, "rules": "v0.5" if cfg.get("fib") else "v0.4" if cfg.get("tp1_atr") else "v0.3" if cfg.get("trail") else "v0.2" if dyn else RULES_VERSION, "levels": {}, "start_ms": now_ms, "last_bar": {}, "positions": {},
               "no_entry_before": {}, "realized": 0.0, "closed": 0, "wins": 0, "equity": []}
         lines = [f"## {fmt_t(now_ms)} 初始化（基线，不交易）", ""]
         for c in COINS:
@@ -342,16 +426,19 @@ def run_account(tf, spot, now_ms):
         if dyn and daily.get(c) is None:
             lines.append(f"- **{c}** 数据缺失（Binance.US 日线查不到）→ 本轮不操作")
             continue
-        if dyn and dyn_levels(daily[c], new[-1]["t"] + cfg["ms"]) is None:
-            lines.append(f"- **{c}** 数据缺失（日线不足 15 根）→ 本轮不操作")
+        if dyn and levels_fn(daily[c], new[-1]["t"] + cfg["ms"]) is None:
+            lines.append(f"- **{c}** 数据缺失（日线不足 {FIB_LOOKBACK if fib else 15} 根）→ 本轮不操作")
             continue
         for b in new:
             if dyn:
-                lv = dyn_levels(daily[c], b["t"] + cfg["ms"])
+                lv = levels_fn(daily[c], b["t"] + cfg["ms"])
                 if lv is None:
                     continue
-                lv = with_targets(lv, b["c"], cfg.get("tp1_atr"))
+                lv = fib_targets(lv, b["c"]) if fib else with_targets(lv, b["c"], cfg.get("tp1_atr"))
                 st.setdefault("levels", {})[c] = {k: v for k, v in lv.items() if k not in ("tp1", "tp2", "long_tp")}
+                if fib:
+                    vr = vol_ratio(vols.get(c), b["t"], cfg["ms"])
+                    st["levels"][c]["vol_ratio"] = vr
             else:
                 lv = LEVELS[c]
             pos = st["positions"].get(c)
@@ -378,7 +465,7 @@ def run_account(tf, spot, now_ms):
             if b["t"] < st["no_entry_before"].get(c, 0):
                 lines.append(f"- **{c}** {ohlc}；{src} → 止损后冷却期，不开")
                 continue
-            side, why, tgt, stage = check_entry(c, b, prev, lv)
+            side, why, tgt, stage = check_entry(c, b, prev, lv, vr if fib else False)
             if side:
                 same = sum(1 for p in st["positions"].values() if p["side"] == side)
                 if same >= MAX_SAME_SIDE:
@@ -392,7 +479,9 @@ def run_account(tf, spot, now_ms):
                 lines.append(f"- **{c}** {ohlc}；{src} → **开{'空' if side=='short' else '多'}** @ {fp(b['c'])}，"
                              f"止损 {fp(stop)}。理由：{why}")
             else:
-                dl = (f"；动态价位 阻力 {fp(lv['res_lo'])}–{fp(lv['res_hi'])} 破位 {fp(lv['brk'])} ATR {fp(lv['atr'])}" if dyn else "")
+                dl = (f"；斐波那契 波段 {fp(lv['swing_hi'])}→{fp(lv['swing_lo'])} 阻力 0.382–0.618 {fp(lv['res_lo'])}–{fp(lv['res_hi'])} "
+                      f"做多触发 {fp(lv['long_trig'])} 量能 {'缺失' if vr is None else f'{vr:.2f}×'}" if fib else
+                      f"；动态价位 阻力 {fp(lv['res_lo'])}–{fp(lv['res_hi'])} 破位 {fp(lv['brk'])} ATR {fp(lv['atr'])}" if dyn else "")
                 lines.append(f"- **{c}** {ohlc}；{src}{dl} → 不开：{why}")
         st["last_bar"][c] = new[-1]["t"]
 
@@ -431,7 +520,7 @@ def main():
     spot = fetch_spot()
     states = {}
     for tf in ACCOUNTS:
-        if (a.tf and tf not in a.tf) or ACCOUNTS[tf].get("stopped"):
+        if (a.tf and tf not in a.tf) or ACCOUNTS[tf].get("stopped") or ACCOUNTS[tf].get("pending"):
             states[tf] = load_state(tf)
             continue
         states[tf], changed = run_account(tf, spot, now_ms)
