@@ -2,43 +2,20 @@
  "account": "4h-v4",
  "notional": 20.0,
  "start_ms": 1796443628025,
- "positions": {
-  "ETH": {
-   "mode": "shadow",
-   "side": "short",
-   "qty": "0.0155",
-   "paper_entry": 1288.25,
-   "paper_entry_ms": 1796486400000,
-   "stop": 1326.8975,
-   "target": 1174.8585714285714,
-   "open_ms": 1796486829752,
-   "entry": 1287.26,
-   "entry_fee": 0.009976265
-  },
-  "DOGE": {
-   "mode": "shadow",
-   "side": "short",
-   "qty": "470",
-   "paper_entry": 0.04226,
-   "paper_entry_ms": 1796486400000,
-   "stop": 0.0435278,
-   "target": 0.03818071428571428,
-   "open_ms": 1796486829752,
-   "entry": 0.042032,
-   "entry_fee": 0.00987752
-  }
- },
+ "positions": {},
  "done": {
   "LTC@1796414400000": 1796443628025,
   "SOL@1796414400000": 1796443628025,
   "ETH@1796486400000": 1796486829752,
   "DOGE@1796486400000": 1796486829752
  },
- "realized": 0.0,
- "fees": 0.0,
- "closed": 0,
+ "realized": -1.5939255406250006,
+ "fees": 0.040484290625,
+ "closed": 2,
  "wins": 0,
- "daily": {},
+ "daily": {
+  "2026-12-06": -1.5939
+ },
  "equity": [
   {
    "t": 1796443628025,
@@ -124,11 +101,16 @@
    "t": 1796497629822,
    "margin_balance": 857.98255757,
    "available": 857.66149993
+  },
+  {
+   "t": 1796501229842,
+   "margin_balance": 857.98994807,
+   "available": 857.66586872
   }
  ],
  "events": [],
  "usd_cash": 857.02,
  "mode": "shadow",
- "updated": "2026-12-06 03:07 SGT",
- "updated_ms": 1796497629822
+ "updated": "2026-12-06 04:07 SGT",
+ "updated_ms": 1796501229842
 }
