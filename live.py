@@ -30,6 +30,7 @@ LIVE_ACCOUNT = "4h-v4"
 NOTIONAL = 20.0            # USD per trade
 MAX_OPEN = 4               # positions at the same time
 DAILY_LOSS = 5.0           # USD; once today's loss reaches this, no new trades until the next SGT day
+MIN_USD_CASH = 800.0       # USD; live mode opens nothing new while the account's USD cash is below this
 ENTRY_MAX_AGE = 50 * 60_000  # only copy a paper entry if it happened in the last 50 minutes
 REF_PRICE_TYPE = "MARK_PRICE"  # trigger reference: mark price is harder to spike than last trade
 INST = {c: f"{c}USD-PERP" for c in E.COINS}
@@ -302,6 +303,19 @@ def run():
     if halted:
         log(f"今日已亏 {st['daily'][day]:.2f} USD ≥ {DAILY_LOSS} → 今天不再开新仓")
 
+    # 2b) USD cash guard (live only): losses are settled in USD; never let them eat into other assets
+    if mode == "live" and not halted and any(f"{c}@{sp['entry_ms']}" not in st["done"] and c not in st["positions"] for c, sp in sim_pos.items()):
+        try:
+            b = private("private/user-balance").get("data", [{}])[0]
+            usd = sum(float(a.get("quantity") or 0) for a in b.get("position_balances", []) if a.get("instrument_name") == "USD")
+            st["usd_cash"] = round(usd, 2)
+            if usd < MIN_USD_CASH:
+                halted = True
+                log(f"⚠ 账户 USD 现金 {usd:.2f} < {MIN_USD_CASH:.0f} → 不开新仓（已有仓位照常管理）。请检查账户")
+        except RuntimeError as e:
+            halted = True
+            log(f"查询 USD 余额失败（{e}）→ 本次不开新仓")
+
     # 3) copy new paper entries
     for coin, sp in sim_pos.items():
         key = f"{coin}@{sp['entry_ms']}"
@@ -410,6 +424,8 @@ def check():
         for a in b.get("position_balances", []):
             print(f"CHECK asset {a.get('instrument_name')}: qty {a.get('quantity')}, market value {float(a.get('market_value') or 0):.2f} USD, "
                   f"collateral weight {a.get('collateral_weight')}, counts as margin {float(a.get('collateral_amount') or 0):.2f} USD")
+        usd = sum(float(a.get("quantity") or 0) for a in b.get("position_balances", []) if a.get("instrument_name") == "USD")
+        print(f"CHECK USD cash {usd:.2f} (guard: no new trades below {MIN_USD_CASH:.0f})")
         print(f"CHECK totals: cash balance {b.get('total_cash_balance')}, collateral value {b.get('total_collateral_value')}, "
               f"initial margin in use {b.get('total_initial_margin')}, position limit {b.get('position_limit')}")
         pos = [(x["instrument_name"], x["quantity"]) for x in private("private/get-positions").get("data", [])]
