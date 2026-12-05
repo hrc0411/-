@@ -437,5 +437,51 @@ def check():
         sys.exit(1)
 
 
+def selftest():
+    """Tiny REAL round trip on DOGEUSD-PERP: buy the minimum quantity, attach reduce-only SL/TP, verify,
+    cancel them and close. Asks for confirmation. Writes no files."""
+    coin, inst = "DOGE", INST["DOGE"]
+    if not (KEY and SECRET):
+        sys.exit("请先设置 CDC_API_KEY 和 CDC_API_SECRET")
+    b = private("private/user-balance").get("data", [{}])[0]
+    print(f"1) 密钥可读：保证金余额 {float(b.get('total_margin_balance', 0)):.2f} USD")
+    if abs(ex_positions().get(coin, 0.0)) > 0:
+        sys.exit("账户已有 DOGEUSD-PERP 持仓，为避免混淆不做测试")
+    bid, ask = book(coin)
+    qty = instr(coin)["qty_tick_size"]
+    print(f"2) 将以市价 买入 {qty} DOGE（约 {float(qty) * ask:.2f} USD），随后立即平仓。")
+    if input("   确认真实下单请输入 YES：").strip() != "YES":
+        sys.exit("已取消，未下单")
+    o = private("private/create-order", instrument_name=inst, side="BUY", type="MARKET", quantity=qty, client_oid=f"test{now_ms()}")
+    f = wait_fill(o["order_id"])
+    print(f"3) 开仓订单状态 {f.get('status')}，成交均价 {f.get('avg_price')}，手续费 {f.get('cumulative_fee')}")
+    if f.get("status") != "FILLED":
+        sys.exit("开仓未成交，测试结束（请在交易所确认没有挂单）")
+    ok = False
+    try:
+        px = float(f["avg_price"])
+        p = {"side": "long", "qty": qty, "stop": px * 0.9, "target": px * 1.1}
+        place_triggers(coin, p)
+        print(f"4) 止损单 {p['sl_oid']}（{fmt_px(coin, p['stop'])}）、止盈单 {p['tp_oid']}（{fmt_px(coin, p['target'])}）已提交")
+        time.sleep(3)
+        oo = private("private/advanced/get-open-orders", instrument_name=inst).get("data", [])
+        for x in oo:
+            print(f"   挂单：{x.get('order_type')} {x.get('side')} 数量 {x.get('quantity')} 触发价 {x.get('ref_price')} "
+                  f"{x.get('ref_price_type')} {x.get('exec_inst')} 状态 {x.get('status')} 类型 {x.get('contingency_type')}")
+        ok = len(oo) >= 2
+        print("   ✅ 两张保护单都在" if ok else f"   ⚠ 只查到 {len(oo)} 张保护单")
+    except RuntimeError as e:
+        print(f"   ❌ 挂保护单失败：{e}")
+    finally:
+        cancel_triggers(coin)
+        private("private/close-position", instrument_name=inst, type="MARKET")
+        time.sleep(3)
+        left = ex_positions().get(coin, 0.0)
+        oo = private("private/advanced/get-open-orders", instrument_name=inst).get("data", [])
+        print(f"5) 平仓后 DOGE 持仓 {left}，剩余保护单 {len(oo)} 张")
+        print("✅ 测试通过：可以交易，保护单和平仓都正常" if ok and not left and not oo else
+              "⚠ 测试未完全通过，请把以上输出发给 Claude，并在交易所检查 DOGEUSD-PERP 的持仓和挂单")
+
+
 if __name__ == "__main__":
-    check() if "--check" in sys.argv else main()
+    selftest() if "--selftest" in sys.argv else check() if "--check" in sys.argv else main()
