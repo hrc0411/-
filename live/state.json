@@ -1,0 +1,27 @@
+{
+ "account": "4h-v4",
+ "notional": 20.0,
+ "start_ms": 1796443628025,
+ "positions": {},
+ "done": {
+  "LTC@1796414400000": 1796443628025,
+  "SOL@1796414400000": 1796443628025
+ },
+ "realized": 0.0,
+ "fees": 0.0,
+ "closed": 0,
+ "wins": 0,
+ "daily": {},
+ "equity": [
+  {
+   "t": 1796443628025,
+   "margin_balance": 6805.45813704,
+   "available": 6210.61471345
+  }
+ ],
+ "events": [],
+ "usd_cash": 857.02,
+ "mode": "live",
+ "updated": "2026-12-05 12:07 SGT",
+ "updated_ms": 1796443628025
+}
