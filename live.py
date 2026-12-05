@@ -407,6 +407,11 @@ def check():
         b = private("private/user-balance").get("data", [{}])[0]
         print(f"CHECK OK: key works. margin balance {float(b.get('total_margin_balance', 0)):.2f} USD, "
               f"available {float(b.get('total_available_balance', 0)):.2f} USD")
+        for a in b.get("position_balances", []):
+            print(f"CHECK asset {a.get('instrument_name')}: qty {a.get('quantity')}, market value {float(a.get('market_value') or 0):.2f} USD, "
+                  f"collateral weight {a.get('collateral_weight')}, counts as margin {float(a.get('collateral_amount') or 0):.2f} USD")
+        print(f"CHECK totals: cash balance {b.get('total_cash_balance')}, collateral value {b.get('total_collateral_value')}, "
+              f"initial margin in use {b.get('total_initial_margin')}, position limit {b.get('position_limit')}")
         pos = [(x["instrument_name"], x["quantity"]) for x in private("private/get-positions").get("data", [])]
         print(f"CHECK open positions: {pos or 'none'}")
         print(f"CHECK LIVE_ENABLED={os.environ.get('LIVE_ENABLED') or '(not set)'} -> mode would be "
