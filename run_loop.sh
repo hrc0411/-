@@ -9,13 +9,13 @@ END=$(( $(date +%s) + 330 * 60 ))
 
 tick() {
   git pull -q --rebase origin "$BR" || git rebase --abort || true
-  if [ "$(date +%M)" -lt 15 ]; then python3 engine.py || echo "engine failed"; fi
+  if [ "$(date +%M)" -lt 15 ]; then python3 engine.py || echo "engine failed"; python3 live.py || echo "live failed"; fi
   python3 stocks.py || echo "stocks failed"
   python3 stocks_short.py || echo "stocks_short failed"
   if [ "$(TZ=Asia/Singapore date +%u%H)" = "612" ] && [ ! -f "weekly/$(TZ=Asia/Singapore date +%F).md" ]; then
     python3 report.py || echo "report failed"
   fi
-  git add -A accounts docs weekly
+  git add -A accounts docs weekly live
   if ! git diff --cached --quiet; then
     git commit -qm "sim: $(TZ=Asia/Singapore date '+%Y-%m-%d %H:%M') SGT"
     for i in 1 2 3 4; do

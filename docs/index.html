@@ -85,6 +85,10 @@ svg text{fill:var(--mute);font-size:10px}
 <h2>已平仓</h2>
 <div class="card wrap"><div class="tabs" id="ttabs-v4"></div><table id="trades-v4"><thead><tr><th>币</th><th>方向</th><th>入场时间</th><th>入场</th><th>离场时间</th><th>离场</th><th>原因</th><th>净盈亏</th></tr></thead><tbody></tbody></table></div>
 <p class="sub">数据：Binance.US 已收盘 K 线决策；Coinbase/CoinGecko 交叉核对（偏差 &gt;0.5% 记数据缺失）。日志见仓库 accounts/*/log.md。</p>
+<h2>Crypto.com 小额实盘（镜像 4h-v4，每笔 20 USD）<span class="sub" id="livemode"></span></h2>
+<div class="card" id="livekpi"><span class="mute">首次运行后显示（规则 LIVE.md）</span></div>
+<div class="card wrap"><table id="livepos"><thead><tr><th>币</th><th>模式</th><th>方向</th><th>数量</th><th>入场（Crypto.com）</th><th>模拟盘入场</th><th>偏差</th><th>现价</th><th>止损</th><th>目标</th><th>浮动 USD</th></tr></thead><tbody></tbody></table></div>
+<div class="card wrap"><table id="livetr"><thead><tr><th>模式</th><th>币</th><th>方向</th><th>入场时间</th><th>入场</th><th>模拟盘入场</th><th>离场时间</th><th>离场</th><th>原因</th><th>手续费</th><th>净盈亏 USD</th></tr></thead><tbody></tbody></table></div>
 </section>
 <section id="tab-v5" class="tabpane">
 <h1>加密模拟盘 v0.5 <span class="sub">斐波那契波段价位与目标（RULES_v0.5.md）· 4h-v5 + 1h-v5 · 量能只记录不过滤 · 止损/保本/时间止损同 v0.2</span></h1>
@@ -156,6 +160,7 @@ function render() {
   $("#stale").style.display = age > 75 ? "block" : "none";
   $("#stale").textContent = `⚠ 账本已 ${Math.round(age)} 分钟未更新（正常应每小时更新一次），自动运行可能中断；恢复后会自动补判已收盘的 K 线。`;
   for (const g of Object.keys(GROUPS)) renderGroup(g);
+  renderLiveAcct();
   // v0.1 frozen levels
   if ($("#px")) $("#px tbody").innerHTML = Object.entries(D.levels).map(([c, L]) => {
     const px = price(c);
@@ -296,6 +301,35 @@ function renderStocks() {
 const f2 = x => x == null ? "—" : (+x).toFixed(2);
 loadStocks();
 setInterval(loadStocks, 120000);
+let LV = null;
+async function loadLiveAcct() {
+  for (const u of ["live.json?" + Date.now(), RAW.replace("data.json", "live.json") + "?" + Date.now()]) {
+    try { const r = await fetch(u, {cache: "no-store"}); if (r.ok) { LV = await r.json(); renderLiveAcct(); return; } } catch (e) {}
+  }
+}
+function renderLiveAcct() {
+  if (!LV || !D) return;
+  const st = LV.state, mode = st.mode === "live" ? "实盘（真实下单）" : "影子模式（不下单，按 Crypto.com 真实盘口记账）";
+  $("#livemode").textContent = ` · ${mode} · 更新 ${st.updated}`;
+  let fl = 0;
+  $("#livepos tbody").innerHTML = Object.entries(st.positions).map(([c, p]) => {
+    const px = price(c), q = +p.qty, d = p.side === "long" ? 1 : -1, v = d * q * (px - p.entry), dev = d * (p.entry / p.paper_entry - 1);
+    fl += v;
+    return `<tr><td>${c}</td><td>${p.mode}</td><td><span class="tag ${p.side}">${p.side==="short"?"空":"多"}</span></td><td>${p.qty}</td><td>${f(p.entry)}</td><td>${f(p.paper_entry)}</td>
+      <td>${dev <= 0 ? "有利" : "不利"} ${(Math.abs(dev)*100).toFixed(3)}%</td><td>${f(px)}</td><td>${f(p.stop)}</td><td>${f(p.target)}</td><td>${money(v)}</td></tr>`;
+  }).join("") || `<tr><td colspan="11" class="mute">空仓</td></tr>`;
+  const eq = st.equity && st.equity.length ? st.equity[st.equity.length - 1] : null, wr = st.closed ? (100 * st.wins / st.closed).toFixed(0) + "%" : "—";
+  $("#livekpi").innerHTML = `<div class="kpis"><div class="k"><b>${money(st.realized)}</b><span>已实现净盈亏 USD（含手续费）</span></div>
+    <div class="k"><b>${money(fl)}</b><span>浮动（${Object.keys(st.positions).length} 笔）</span></div>
+    <div class="k"><b>${st.closed} / ${wr}</b><span>已平仓 / 胜率</span></div><div class="k"><b>${st.fees.toFixed(3)}</b><span>累计手续费 USD</span></div>
+    <div class="k"><b>${eq ? eq.margin_balance.toFixed(2) : "—"}</b><span>交易所账户保证金余额（含资金费）</span></div>
+    <div class="k"><b>${st.stopped ? "已停止" : "运行中"}</b><span>状态</span></div></div>`;
+  $("#livetr tbody").innerHTML = (LV.trades || []).slice().reverse().map(r => `<tr><td>${r.mode}</td><td>${r.coin}</td><td><span class="tag ${r.side}">${r.side==="short"?"空":"多"}</span></td>
+    <td>${r.entry_time}</td><td>${f(r.entry)}</td><td>${f(r.paper_entry)}</td><td>${r.exit_time}</td><td>${f(r.exit)}</td><td>${r.reason}</td><td>${(+r.fees).toFixed(3)}</td><td>${money(+r.net)}</td></tr>`).join("")
+    || `<tr><td colspan="11" class="mute">暂无</td></tr>`;
+}
+loadLiveAcct();
+setInterval(loadLiveAcct, 120000);
 let SS = null, LONG = null;
 async function loadShort() {
   for (const u of ["stocks_short.json?" + Date.now(), SRAW.replace("stocks.json", "stocks_short.json") + "?" + Date.now()]) {

@@ -34,4 +34,9 @@ jobs:
           done
           echo "::warning::could not queue successor; cron watchdog will restart the chain"
       - name: Evaluate hourly at :07 for ~5.5h
+        env:
+          # Crypto.com live mirror (live.py). Without these it runs in shadow mode (no orders).
+          CDC_API_KEY: ${{ secrets.CDC_API_KEY }}
+          CDC_API_SECRET: ${{ secrets.CDC_API_SECRET }}
+          LIVE_ENABLED: ${{ vars.LIVE_ENABLED }}
         run: bash run_loop.sh
