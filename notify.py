@@ -117,7 +117,19 @@ def main():
         f.write(f"## {title}\n\n{body}\n\n")
 
 
+def history():
+    """List messages ntfy.sh still holds for the topic (it keeps them ~12h)."""
+    with urllib.request.urlopen(f"https://ntfy.sh/{TOPIC}/json?poll=1&since=all", timeout=20) as r:
+        for line in r.read().decode().splitlines():
+            m = json.loads(line)
+            if m.get("event") == "message":
+                print(f"HIST {m['time']} {m.get('title')} | {m.get('message', '')[:60]!r}")
+
+
 if __name__ == "__main__":
+    if "--history" in sys.argv:
+        history()
+        sys.exit(0)
     if "--test" in sys.argv:
         ok = send("4h-v4 test", "测试推送：如果你在手机上看到这条，推送已接通。")
         print("sent" if ok else "NOT sent")
