@@ -384,7 +384,7 @@
   },
   "AMD": {
    "price": 451.14,
-   "prev": 490.4884,
+   "prev": 490.488,
    "time": 1796418000
   },
   "ORCL": {
@@ -398,7 +398,7 @@
    "time": 1796418000
   }
  },
- "quotes_updated": "2026-12-05 05:22 SGT",
+ "quotes_updated": "2026-12-05 08:52 SGT",
  "bench_last": 728.0800170898438,
  "bench_start": 757.1199951171875,
  "exited_today": {
