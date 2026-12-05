@@ -39,4 +39,6 @@ jobs:
           CDC_API_KEY: ${{ secrets.CDC_API_KEY }}
           CDC_API_SECRET: ${{ secrets.CDC_API_SECRET }}
           LIVE_ENABLED: ${{ vars.LIVE_ENABLED }}
+          # Phone push of 4h-v4 actions (notify.py) via ntfy.sh
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: bash run_loop.sh

@@ -1,5 +1,5 @@
 name: live-check
-# Read-only check of the Crypto.com API key (balance + positions). Places no orders, commits nothing.
+# Read-only check of the Crypto.com API key (balance + positions) and a test phone push. Places no orders, commits nothing.
 on:
   workflow_dispatch:
 permissions:
@@ -18,4 +18,8 @@ jobs:
           CDC_API_KEY: ${{ secrets.CDC_API_KEY }}
           CDC_API_SECRET: ${{ secrets.CDC_API_SECRET }}
           LIVE_ENABLED: ${{ vars.LIVE_ENABLED }}
-        run: python3 live.py --check
+        run: python3 live.py --check || true
+      - name: Test phone push
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python3 notify.py --test
