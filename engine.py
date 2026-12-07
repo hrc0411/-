@@ -57,6 +57,9 @@ ACCOUNTS = {
     # v0.5: Fibonacci swing levels/targets; Coinbase volume multiple is recorded on every signal but NOT used
     # as a filter (backtest: the 1.5x filter lowered 4h results). Set "vol_filter": True to enforce it.
     "4h-v5": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "fib": True},
+    # v0.6 frozen 2026-12-07: v0.4 levels, no B entries, long target 4xATR, hold 120h, daily SMA50 trend filter
+    "4h-v6": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 30, "dyn": True, "tp1_atr": 1.0, "long_tp_atr": 4.0, "trend_sma": 50, "no_b": True, "v6": True},
+    "1h-v6": {"interval": "1h", "ms": 3600_000,     "max_bars": 120, "dyn": True, "tp1_atr": 1.0, "long_tp_atr": 4.0, "trend_sma": 50, "no_b": True, "v6": True},
     "1h-v5": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "fib": True},
 }
 TRAIL_START, TRAIL_LOCK = 0.03, 0.5   # v0.3: once peak profit >= 3%, stop locks 50% of the peak profit
@@ -138,10 +141,10 @@ def vol_ratio(hourly, t, ms):
     return cur / (sum(prev) / VOL_N)
 
 
-def with_targets(lv, close, tp1_atr=None):
+def with_targets(lv, close, tp1_atr=None, long_tp_atr=None):
     """v0.2+ targets are measured from the entry (close) in ATR units."""
     lv = dict(lv)
-    lv.update(tp1=close - (tp1_atr or TP1_ATR) * lv["atr"], tp2=close - TP2_ATR * lv["atr"], long_tp=close + LONG_TP_ATR * lv["atr"])
+    lv.update(tp1=close - (tp1_atr or TP1_ATR) * lv["atr"], tp2=close - TP2_ATR * lv["atr"], long_tp=close + (long_tp_atr or LONG_TP_ATR) * lv["atr"])
     return lv
 
 
@@ -228,7 +231,7 @@ def save_state(tf, st):
 
 def append_log(tf, text):
     cfg = ACCOUNTS[tf]
-    version = "v0.5（斐波那契价位，量能仅记录）" if cfg.get("fib") else "v0.4（动态价位，TP1 = 1.0×ATR）" if cfg.get("tp1_atr") else "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
+    version = "v0.6（v0.4 价位，去 B 形态，做多 4×ATR，持仓 120h，日线 SMA50 趋势过滤）" if cfg.get("v6") else "v0.5（斐波那契价位，量能仅记录）" if cfg.get("fib") else "v0.4（动态价位，TP1 = 1.0×ATR）" if cfg.get("tp1_atr") else "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
     os.makedirs(acct_dir(tf), exist_ok=True)
     p = os.path.join(acct_dir(tf), "log.md")
     new = not os.path.exists(p)
@@ -395,7 +398,7 @@ def run_account(tf, spot, now_ms):
     vols = {c: vol_cached(m["cb"], now_ms) for c, m in COINS.items()} if fib else {}
     first = st is None
     if first:
-        st = {"tf": tf, "rules": "v0.5" if cfg.get("fib") else "v0.4" if cfg.get("tp1_atr") else "v0.3" if cfg.get("trail") else "v0.2" if dyn else RULES_VERSION, "levels": {}, "start_ms": now_ms, "last_bar": {}, "positions": {},
+        st = {"tf": tf, "rules": "v0.6" if cfg.get("v6") else "v0.5" if cfg.get("fib") else "v0.4" if cfg.get("tp1_atr") else "v0.3" if cfg.get("trail") else "v0.2" if dyn else RULES_VERSION, "levels": {}, "start_ms": now_ms, "last_bar": {}, "positions": {},
               "no_entry_before": {}, "realized": 0.0, "closed": 0, "wins": 0, "equity": []}
         lines = [f"## {fmt_t(now_ms)} 初始化（基线，不交易）", ""]
         for c in COINS:
@@ -435,7 +438,7 @@ def run_account(tf, spot, now_ms):
                 lv = levels_fn(daily[c], b["t"] + cfg["ms"])
                 if lv is None:
                     continue
-                lv = fib_targets(lv, b["c"]) if fib else with_targets(lv, b["c"], cfg.get("tp1_atr"))
+                lv = fib_targets(lv, b["c"]) if fib else with_targets(lv, b["c"], cfg.get("tp1_atr"), cfg.get("long_tp_atr"))
                 st.setdefault("levels", {})[c] = {k: v for k, v in lv.items() if k not in ("tp1", "tp2", "long_tp")}
                 if fib:
                     vr = vol_ratio(vols.get(c), b["t"], cfg["ms"])
@@ -468,6 +471,16 @@ def run_account(tf, spot, now_ms):
                 lines.append(f"- **{c}** {ohlc}；{src} → 止损后冷却期，不开")
                 continue
             side, why, tgt, stage = check_entry(c, b, prev, lv, vr if cfg.get("vol_filter") else False)
+            if side and cfg.get("v6"):
+                if side == "short" and why.startswith("B "):
+                    side, why, tgt, stage = None, "v0.6 不做 B 破位追空：" + why, None, None
+                else:
+                    n = cfg["trend_sma"]
+                    dd = [x for x in daily[c] if x["t"] + 86400_000 <= b["t"] + cfg["ms"]][-n:]
+                    sm = sum(x["c"] for x in dd) / n if len(dd) == n else None
+                    lastc = dd[-1]["c"] if dd else None
+                    if sm is None or (side == "short" and lastc >= sm) or (side == "long" and lastc <= sm):
+                        side, why, tgt, stage = None, f"v0.6 趋势过滤：日线收盘 {fp(lastc)} {'≥' if side=='short' else '≤'} SMA{n} {fp(sm)}，不做{'空' if side=='short' else '多'}：{why}", None, None
             if fib and side:
                 why += f"；量能 {'缺失' if vr is None else f'{vr:.2f}×'} 均量（仅记录，不过滤）"
             if side:

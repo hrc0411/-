@@ -41,7 +41,7 @@ def main():
            "| 盘 | 本周平仓 | 本周胜率 | 本周净盈亏 | 累计平仓 | 累计胜率 | 累计净盈亏 |",
            "|---|---|---|---|---|---|---|"]
     trades = {}
-    TFS = [tf for tf in ("4h", "1h", "4h-v2", "1h-v2", "4h-v3", "1h-v3", "4h-v4", "1h-v4", "4h-v5", "1h-v5") if tf in data["accounts"]]
+    TFS = [tf for tf in ("4h", "1h", "4h-v2", "1h-v2", "4h-v3", "1h-v3", "4h-v4", "1h-v4", "4h-v5", "1h-v5", "4h-v6", "1h-v6") if tf in data["accounts"]]
     for tf in TFS:
         trades[tf] = load_trades(os.path.join(ROOT, "accounts", tf, "trades.csv"))
         out.append(line(f"Claude {tf}" + ("（v0.1，12-02 已停止）" if tf in ("4h", "1h") else ""), trades[tf], since))

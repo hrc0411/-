@@ -39,6 +39,7 @@ svg text{fill:var(--mute);font-size:10px}
   <button data-tab="v3">加密 v0.3 <span class="sub">移动止损</span></button>
   <button data-tab="v4">加密 v0.4 <span class="sub">TP1 = 1×ATR</span></button>
   <button data-tab="v5">加密 v0.5 <span class="sub">斐波那契</span></button>
+  <button data-tab="v6">加密 v0.6 <span class="sub">趋势过滤 + 长目标</span></button>
   <button data-tab="us">美股 <span class="sub">做多 / 做空</span></button>
 </nav>
 
@@ -104,6 +105,18 @@ svg text{fill:var(--mute);font-size:10px}
 <div class="card wrap"><div class="tabs" id="ttabs-v5"></div><table id="trades-v5"><thead><tr><th>币</th><th>方向</th><th>入场时间</th><th>入场</th><th>离场时间</th><th>离场</th><th>原因</th><th>净盈亏</th></tr></thead><tbody></tbody></table></div>
 <p class="sub">回测（07-06→12-03，4h）：v0.5 +1156 / 137 笔 / 胜率 50%，v0.4 +1091，v0.2 +450。量能过滤在回测中降低收益，所以只记录入场量能（交易表 entry_vol），积累实盘样本后再判断。</p>
 </section>
+<section id="tab-v6" class="tabpane">
+<h1>加密模拟盘 v0.6 <span class="sub">v0.4 价位 · 不做 B 追空 · 做多目标 4×ATR · 持仓 120 小时 · 日线 SMA50 趋势过滤（RULES_v0.6.md）· 4h-v6 + 1h-v6</span></h1>
+<div class="sub"><span class="dot" id="dot-v6"></span>实时价：Coinbase（每 10 秒）· 账本更新：<span class="upd">—</span> · 每笔名义 2000 USDT（200×10），往返费 2 USDT</div>
+<div class="grid" style="margin-top:12px" id="accts-v6"></div>
+<h2>当前持仓（实时浮动盈亏，不计入战绩）</h2>
+<div class="card wrap"><table id="pos-v6"><thead><tr><th>盘/币</th><th>方向</th><th>入场</th><th>现价</th><th>止损</th><th>目标</th><th>距止损</th><th>距目标</th><th>持有</th><th>浮动 USDT</th></tr></thead><tbody></tbody></table></div>
+<h2>累计净盈亏曲线（已实现 + 评估时浮动）</h2>
+<div class="card"><div class="tabs" id="ctabs-v6"></div><div id="chart-v6"></div></div>
+<h2>已平仓</h2>
+<div class="card wrap"><div class="tabs" id="ttabs-v6"></div><table id="trades-v6"><thead><tr><th>币</th><th>方向</th><th>入场时间</th><th>入场</th><th>离场时间</th><th>离场</th><th>原因</th><th>净盈亏</th></tr></thead><tbody></tbody></table></div>
+<p class="sub">6 年回放（2020-11→2026-12，4h）：v0.6 +21,886 / 1,048 笔 / 胜率 30%，同期 v0.4 +7,766 / 2,841 笔 / 胜率 36%。规则是用这段回放挑出来的，存在过拟合风险，以实盘模拟结果为准；胜率比 v0.4 低是预期内的。</p>
+</section>
 <section id="tab-us" class="tabpane">
 <h1>美股模拟盘 <span class="sub">只做多 + 只做空两盘各 10,000 USD · 各 5 仓 × 2,000 · 规则 <span id="srules">stock-v0.1</span> / stock-short-v0.1</span></h1>
 <div class="sub">报价：Yahoo Finance，美股交易时段每 15 分钟更新（<span id="supd">—</span>）· 决策：每个交易日收盘后（16:15 ET 后）· 对标 SPY 买入持有</div>
@@ -149,8 +162,8 @@ async function loadLive() {
 }
 function price(c) { return live[c] ?? D.spot[c].coinbase ?? D.spot[c].coingecko; }
 
-const GROUPS = {v2: ["4h-v2", "1h-v2"], v3: ["4h-v3", "1h-v3"], v4: ["4h-v4", "1h-v4"], v5: ["4h-v5", "1h-v5"]};
-const SEL = {v4: {chart: "4h-v4", trade: "4h-v4"}, v2: {chart: "4h-v2", trade: "4h-v2"}, v3: {chart: "4h-v3", trade: "4h-v3"}, v5: {chart: "4h-v5", trade: "4h-v5"}};
+const GROUPS = {v2: ["4h-v2", "1h-v2"], v3: ["4h-v3", "1h-v3"], v4: ["4h-v4", "1h-v4"], v5: ["4h-v5", "1h-v5"], v6: ["4h-v6", "1h-v6"]};
+const SEL = {v4: {chart: "4h-v4", trade: "4h-v4"}, v2: {chart: "4h-v2", trade: "4h-v2"}, v3: {chart: "4h-v3", trade: "4h-v3"}, v5: {chart: "4h-v5", trade: "4h-v5"}, v6: {chart: "4h-v6", trade: "4h-v6"}};
 const chg24 = c => chg[c] == null ? "—" : `<span class="${chg[c]>=0?"up":"dn"}">${(chg[c]*100).toFixed(2)}%</span>`;
 
 function render() {
@@ -224,7 +237,7 @@ function renderGroup(g) {
 }
 
 function showTab(t) {
-  if (!["v2", "v3", "v4", "v5", "us"].includes(t)) t = "v2";
+  if (!["v2", "v3", "v4", "v5", "v6", "us"].includes(t)) t = "v2";
   document.querySelectorAll(".tabpane").forEach(e => e.classList.toggle("on", e.id === "tab-" + t));
   document.querySelectorAll("#maintabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
 }
