@@ -516,11 +516,16 @@
    "t": 1796771228352,
    "margin_balance": 858.27204696,
    "available": 857.91504084
+  },
+  {
+   "t": 1796774828878,
+   "margin_balance": 858.27091573,
+   "available": 857.91428529
   }
  ],
  "events": [],
  "usd_cash": 857.02,
  "mode": "shadow",
- "updated": "2026-12-09 07:07 SGT",
- "updated_ms": 1796771228352
+ "updated": "2026-12-09 08:07 SGT",
+ "updated_ms": 1796774828878
 }
