@@ -430,12 +430,12 @@
    "time": 1797023014
   },
   "SPY": {
-   "price": 705.36,
+   "price": 705.29,
    "prev": 703.5,
    "time": 1797022800
   }
  },
- "quotes_updated": "2026-12-12 05:22 SGT",
+ "quotes_updated": "2026-12-12 05:37 SGT",
  "bench_last": 705.3599853515625,
  "bench_start": 757.1199951171875,
  "exited_today": {
