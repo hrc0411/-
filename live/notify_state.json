@@ -1,1 +1,1 @@
-{"bar": 1797379200000, "positions": {"ETH": {"side": "short", "entry": 1384.63, "entry_ms": 1797292800000, "stop": 1426.1689000000001, "target": 1269.3135714285715}, "LTC": {"side": "long", "entry": 41.9, "entry_ms": 1797393600000, "stop": 40.643, "target": 47.542857142857144}}}
+{"bar": 1797393600000, "positions": {"ETH": {"side": "short", "entry": 1384.63, "entry_ms": 1797292800000, "stop": 1426.1689000000001, "target": 1269.3135714285715}, "LTC": {"side": "long", "entry": 41.9, "entry_ms": 1797393600000, "stop": 40.643, "target": 47.542857142857144}}}
