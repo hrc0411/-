@@ -1,1 +1,1 @@
-{"bar": 1797508800000, "positions": {"XRP": {"side": "short", "entry": 0.7686, "entry_ms": 1797523200000, "stop": 0.791658, "target": 0.7128214285714285}}}
+{"bar": 1797523200000, "positions": {"XRP": {"side": "short", "entry": 0.7686, "entry_ms": 1797523200000, "stop": 0.791658, "target": 0.7128214285714285}, "SOL": {"side": "short", "entry": 57.71, "entry_ms": 1797537600000, "stop": 59.441300000000005, "target": 52.77714285714286}}}
