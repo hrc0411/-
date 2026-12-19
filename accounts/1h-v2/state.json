@@ -50,11 +50,11 @@
  },
  "start_ms": 1794672420815,
  "last_bar": {
-  "LTC": 1797692400000,
-  "ETH": 1797692400000,
-  "SOL": 1797692400000,
-  "XRP": 1797692400000,
-  "DOGE": 1797692400000
+  "LTC": 1797696000000,
+  "ETH": 1797696000000,
+  "SOL": 1797696000000,
+  "XRP": 1797696000000,
+  "DOGE": 1797696000000
  },
  "positions": {
   "ETH": {
@@ -65,7 +65,7 @@
    "target": 1744.9857142857145,
    "stage": 1,
    "breakeven": false,
-   "bars_held": 15,
+   "bars_held": 16,
    "lv": {
     "res_lo": 1440.7171428571428,
     "res_hi": 1541.5,
@@ -87,7 +87,7 @@
    "target": 0.731325,
    "stage": 1,
    "breakeven": false,
-   "bars_held": 14,
+   "bars_held": 15,
    "lv": {
     "res_lo": 0.7944500000000001,
     "res_hi": 0.8343,
@@ -109,7 +109,7 @@
    "target": 53.88357142857143,
    "stage": 1,
    "breakeven": false,
-   "bars_held": 13,
+   "bars_held": 14,
    "lv": {
     "res_lo": 59.65571428571428,
     "res_hi": 63.26,
@@ -131,7 +131,7 @@
    "target": 48.09142857142857,
    "stage": 1,
    "breakeven": false,
-   "bars_held": 9,
+   "bars_held": 10,
    "lv": {
     "res_lo": 40.58428571428571,
     "res_hi": 42.92,
@@ -4346,6 +4346,11 @@
    "t": 1797696420382,
    "realized": 821.83,
    "unrealized": -41.34
+  },
+  {
+   "t": 1797700020484,
+   "realized": 821.83,
+   "unrealized": -33.42
   }
  ]
 }
