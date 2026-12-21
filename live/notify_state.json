@@ -1,1 +1,1 @@
-{"bar": 1797811200000, "positions": {"LTC": {"side": "long", "entry": 43.2, "entry_ms": 1797667200000, "stop": 41.904, "target": 47.871428571428574}, "DOGE": {"side": "short", "entry": 0.04827, "entry_ms": 1797825600000, "stop": 0.0497181, "target": 0.04577571428571429}}}
+{"bar": 1797825600000, "positions": {"DOGE": {"side": "short", "entry": 0.04827, "entry_ms": 1797825600000, "stop": 0.0497181, "target": 0.04577571428571429}}}
