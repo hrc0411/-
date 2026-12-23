@@ -1,1 +1,1 @@
-{"bar": 1797998400000, "positions": {"LTC": {"side": "short", "entry": 41.36, "entry_ms": 1797998400000, "stop": 42.6008, "target": 38.97571428571428}}}
+{"bar": 1798012800000, "positions": {"LTC": {"side": "short", "entry": 41.36, "entry_ms": 1797998400000, "stop": 42.6008, "target": 38.97571428571428}, "SOL": {"side": "short", "entry": 59.09, "entry_ms": 1798027200000, "stop": 60.862700000000004, "target": 55.70928571428572}}}
