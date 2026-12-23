@@ -1,1 +1,1 @@
-{"bar": 1797955200000, "positions": {"DOGE": {"side": "short", "entry": 0.04827, "entry_ms": 1797825600000, "stop": 0.0497181, "target": 0.04577571428571429}, "ETH": {"side": "short", "entry": 1496.99, "entry_ms": 1797854400000, "stop": 1541.8997, "target": 1409.1135714285715}, "SOL": {"side": "short", "entry": 57.93, "entry_ms": 1797854400000, "stop": 59.6679, "target": 54.712857142857146}, "XRP": {"side": "short", "entry": 0.7595, "entry_ms": 1797854400000, "stop": 0.782285, "target": 0.7231357142857142}}}
+{"bar": 1797969600000, "positions": {}}
