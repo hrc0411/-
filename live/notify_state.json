@@ -1,1 +1,1 @@
-{"bar": 1798113600000, "positions": {"XRP": {"side": "long", "entry": 0.8205, "entry_ms": 1798128000000, "stop": 0.795885, "target": 0.8926285714285714}}}
+{"bar": 1798128000000, "positions": {"LTC": {"side": "short", "entry": 41.8, "entry_ms": 1798142400000, "stop": 43.053999999999995, "target": 39.44714285714285}, "DOGE": {"side": "short", "entry": 0.04933, "entry_ms": 1798142400000, "stop": 0.0508099, "target": 0.04657142857142857}}}
