@@ -59,6 +59,9 @@ ACCOUNTS = {
     "4h-v5": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "fib": True},
     # v0.6 frozen 2026-12-07: v0.4 levels, no B entries, long target 4xATR, hold 120h, daily SMA50 trend filter
     "4h-v6": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 30, "dyn": True, "tp1_atr": 1.0, "long_tp_atr": 4.0, "trend_sma": 50, "no_b": True, "v6": True},
+    # v0.7 frozen 2026-12-25: v0.6 + only open new positions when daily ADX(14) >= 28 (skip range-bound markets)
+    "4h-v7": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 30, "dyn": True, "tp1_atr": 1.0, "long_tp_atr": 4.0, "trend_sma": 50, "no_b": True, "v6": True, "adx_min": 28.0, "v7": True},
+    "1h-v7": {"interval": "1h", "ms": 3600_000,     "max_bars": 120, "dyn": True, "tp1_atr": 1.0, "long_tp_atr": 4.0, "trend_sma": 50, "no_b": True, "v6": True, "adx_min": 28.0, "v7": True},
     "1h-v6": {"interval": "1h", "ms": 3600_000,     "max_bars": 120, "dyn": True, "tp1_atr": 1.0, "long_tp_atr": 4.0, "trend_sma": 50, "no_b": True, "v6": True},
     "1h-v5": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "fib": True},
 }
@@ -107,6 +110,31 @@ def fib_levels(daily, until_ms):
             "short_tps": [L, L - 0.272 * R, L - 0.618 * R],
             "long_trig": H2, "long_inval": H2 - 0.382 * R2, "long_tps": [H2 + 0.272 * R2, H2 + 0.618 * R2],
             "up_lo": L2, "up_hi": H2, "atr": atr, "tp1": None, "tp2": None, "long_tp": None}
+
+
+def adx14(b, n=14):
+    """Wilder ADX on daily bars (list of dicts h/l/c, oldest first); None if too few bars."""
+    if len(b) < 2 * n + 1:
+        return None
+    tr, pdm, mdm = [], [], []
+    for a, c in zip(b, b[1:]):
+        up, dn = c["h"] - a["h"], a["l"] - c["l"]
+        tr.append(max(c["h"] - c["l"], abs(c["h"] - a["c"]), abs(c["l"] - a["c"])))
+        pdm.append(up if up > dn and up > 0 else 0)
+        mdm.append(dn if dn > up and dn > 0 else 0)
+
+    def w(x):
+        s = sum(x[:n]); o = [s]
+        for v in x[n:]:
+            s = s - s / n + v
+            o.append(s)
+        return o
+    T, P, M = w(tr), w(pdm), w(mdm)
+    dx = [100 * abs(p - m) / (p + m) if p + m > 0 else 0 for p, m in zip(P, M)]
+    t = sum(dx[:n]) / n
+    for v in dx[n:]:
+        t = (t * (n - 1) + v) / n
+    return t
 
 
 def fib_targets(lv, close):
@@ -231,7 +259,7 @@ def save_state(tf, st):
 
 def append_log(tf, text):
     cfg = ACCOUNTS[tf]
-    version = "v0.6（v0.4 价位，去 B 形态，做多 4×ATR，持仓 120h，日线 SMA50 趋势过滤）" if cfg.get("v6") else "v0.5（斐波那契价位，量能仅记录）" if cfg.get("fib") else "v0.4（动态价位，TP1 = 1.0×ATR）" if cfg.get("tp1_atr") else "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
+    version = "v0.7（v0.6 + 日线 ADX≥28 才开仓）" if cfg.get("v7") else "v0.6（v0.4 价位，去 B 形态，做多 4×ATR，持仓 120h，日线 SMA50 趋势过滤）" if cfg.get("v6") else "v0.5（斐波那契价位，量能仅记录）" if cfg.get("fib") else "v0.4（动态价位，TP1 = 1.0×ATR）" if cfg.get("tp1_atr") else "v0.3（动态价位 + 移动止损）" if cfg.get("trail") else "v0.2（动态价位）" if cfg.get("dyn") else RULES_VERSION
     os.makedirs(acct_dir(tf), exist_ok=True)
     p = os.path.join(acct_dir(tf), "log.md")
     new = not os.path.exists(p)
@@ -398,7 +426,7 @@ def run_account(tf, spot, now_ms):
     vols = {c: vol_cached(m["cb"], now_ms) for c, m in COINS.items()} if fib else {}
     first = st is None
     if first:
-        st = {"tf": tf, "rules": "v0.6" if cfg.get("v6") else "v0.5" if cfg.get("fib") else "v0.4" if cfg.get("tp1_atr") else "v0.3" if cfg.get("trail") else "v0.2" if dyn else RULES_VERSION, "levels": {}, "start_ms": now_ms, "last_bar": {}, "positions": {},
+        st = {"tf": tf, "rules": "v0.7" if cfg.get("v7") else "v0.6" if cfg.get("v6") else "v0.5" if cfg.get("fib") else "v0.4" if cfg.get("tp1_atr") else "v0.3" if cfg.get("trail") else "v0.2" if dyn else RULES_VERSION, "levels": {}, "start_ms": now_ms, "last_bar": {}, "positions": {},
               "no_entry_before": {}, "realized": 0.0, "closed": 0, "wins": 0, "equity": []}
         lines = [f"## {fmt_t(now_ms)} 初始化（基线，不交易）", ""]
         for c in COINS:
@@ -484,6 +512,11 @@ def run_account(tf, spot, now_ms):
                     lastc = dd[-1]["c"] if dd else None
                     if sm is None or (side == "short" and lastc >= sm) or (side == "long" and lastc <= sm):
                         side, why, tgt, stage = None, f"v0.6 趋势过滤：日线收盘 {fp(lastc)} {'≥' if side=='short' else '≤'} SMA{n} {fp(sm)}，不做{'空' if side=='short' else '多'}：{why}", None, None
+            if side and cfg.get("adx_min"):
+                dd = [x for x in daily[c] if x["t"] + 86400_000 <= b["t"] + cfg["ms"]][-120:]
+                ax = adx14(dd)
+                if ax is None or ax < cfg["adx_min"]:
+                    side, why, tgt, stage = None, f"v0.7 震荡过滤：日线 ADX {'—' if ax is None else f'{ax:.1f}'} < {cfg['adx_min']:g}，不开：{why}", None, None
             if fib and side:
                 why += f"；量能 {'缺失' if vr is None else f'{vr:.2f}×'} 均量（仅记录，不过滤）"
             if side:
