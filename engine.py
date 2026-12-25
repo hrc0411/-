@@ -46,11 +46,11 @@ ACCOUNTS = {
     "4h": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "stopped": "2026-12-02"},   # 12 x 4h = 48h
     "1h": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "stopped": "2026-12-02"},   # 48 x 1h = 48h
     # v0.2: same logic, levels derived from daily candles instead of the frozen table
-    "4h-v2": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True},
-    "1h-v2": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True},
+    "4h-v2": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "no_new": "2026-12-25"},
+    "1h-v2": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "no_new": "2026-12-25"},
     # v0.3: v0.2 + trailing stop that locks part of the floating profit
-    "4h-v3": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "trail": True},
-    "1h-v3": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "trail": True},
+    "4h-v3": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "trail": True, "no_new": "2026-12-25"},
+    "1h-v3": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "trail": True, "no_new": "2026-12-25"},
     # v0.4: v0.2 with the first short target at 1.0 x ATR instead of 1.5 x ATR
     "4h-v4": {"interval": "4h", "ms": 4 * 3600_000, "max_bars": 12, "dyn": True, "tp1_atr": 1.0},
     "1h-v4": {"interval": "1h", "ms": 3600_000,     "max_bars": 48, "dyn": True, "tp1_atr": 1.0},
@@ -464,6 +464,9 @@ def run_account(tf, spot, now_ms):
                 else:
                     lines.append(f"- **{c}** {ohlc} → {why}，止损 {fp(pos['stop'])} 目标 {fp(pos['target'])}")
             if b is not new[-1] or c in st["positions"]:
+                continue
+            if cfg.get("no_new"):  # retired at user's request: manage existing positions to exit, open nothing new
+                lines.append(f"- **{c}** {ohlc} → 已停用（{cfg['no_new']} 起不再开新仓，仅管理旧持仓）")
                 continue
             # entry evaluation on the latest closed bar only
             prev = next((x for x in reversed(bars) if x["t"] < b["t"]), None)
