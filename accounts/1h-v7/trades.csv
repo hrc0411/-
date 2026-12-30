@@ -1,0 +1,2 @@
+coin,side,entry_time,entry,exit_time,exit,reason,net_pnl
+DOGE,short,2026-12-26 02:00,0.0497,2026-12-31 02:00,0.04601,时间止损（持仓 120 根）,146.49
